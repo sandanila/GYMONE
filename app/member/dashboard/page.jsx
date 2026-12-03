@@ -1,27 +1,55 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { onAuthStateChanged, signOut } from "firebase/auth";
 
-import { auth } from "@/lib/firebaseConfig";
+import { doc, getDoc } from "firebase/firestore";
+import { auth, db } from "@/lib/firebaseConfig";
 
 function MemberDashboard() {
     const [user, setUser] = useState(null);
     const [isLoading, setIsLoading] = useState(true);
+    const [role, setRole] = useState(null);
+
+    const router = useRouter();
 
     useEffect(() => {
-        const unsubcribe = onAuthStateChanged(auth, (currentUser) => {
-            setUser(currentUser);
+        const unsubcribe = onAuthStateChanged(auth, async (currentUser) => {
+            
+            if (currentUser) {
+                setUser(currentUser);
+
+                const userRef = doc(db, "users", currentUser.uid);
+                const userSnap = await getDoc(userRef);
+
+                if (userSnap.exists()) {
+                    const userData = userSnap.data();
+                    setRole(userData.role);
+                }
+            } else {
+                setUser(null);
+                router.replace("/login");
+            }
+
             setIsLoading(false);
+
+            if (!currentUser) {
+                router.replace("/login");
+            }
         });
 
         return () => unsubcribe();
-    }, []);
+    }, [router]);
 
     async function handleLogout() {
         try {
             await signOut(auth);
+
             console.log("Logout successful!");
+
+            router.push("/login");
+
         } catch (error) {
             console.log("Logout Error:", error.message);
         }
@@ -32,7 +60,11 @@ function MemberDashboard() {
     }
 
     if (!user) {
-        return <p className="p-8">Please login first.</p>
+        return null;
+    }
+
+    if (role !== "member") {
+        return <p className="p-8">Access denied.</p>;
     }
 
   return (
