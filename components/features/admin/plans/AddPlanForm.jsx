@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { addMembershipPlan } from "@/components/features/admin/dashboard/adminDashboardService";
+import { addMembershipPlan } from "@/components/features/admin/plans/planService";
 
 function AddPlanForm({ onPlanAdded }) {
     const [name, setName] = useState("");
