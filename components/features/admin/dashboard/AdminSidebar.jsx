@@ -14,6 +14,7 @@ const navItems = [
   { label: "Dashboard", href: "/admin/dashboard", icon: LayoutDashboard },
   { label: "Members", href: "/admin/members", icon: Users },
   { label: "Membership Plans", href: "/admin/plans", icon: Dumbbell },
+  { label: "Memberships", href: "/admin/memberships", icon: Users },
   { label: "Payments", href: "/admin/payments", icon: CreditCard },
   { label: "Attendance", href: "/admin/attendance", icon: ClipboardCheck },
   { label: "Reports", href: "/admin/reports", icon: FileBarChart },
