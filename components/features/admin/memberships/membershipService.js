@@ -219,3 +219,29 @@ export async function getAllMemberships() {
     };
   });
 }
+
+export async function getMemberMembershipHistory(userId) {
+  const membershipsRef = collection(db, "memberships");
+
+  const historyQuery = query(
+    membershipsRef,
+    where("userId", "==", userId)
+  );
+
+  const snapshot = await getDocs(historyQuery);
+
+  const history = snapshot.docs.map((document) => ({
+    id: document.id,
+    ...document.data(),
+  }));
+
+  // Sort by newest membership first
+  history.sort((a, b) => {
+    const dateA = a.startDate?.toDate?.()?.getTime() || 0;
+    const dateB = b.startDate?.toDate?.()?.getTime() || 0;
+
+    return dateB - dateA;
+  });
+
+  return history;
+}

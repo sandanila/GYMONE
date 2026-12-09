@@ -2,8 +2,13 @@
 
 import { useEffect, useState } from "react";
 
-import { getAllMemberships } from "@/components/features/admin/memberships/membershipService";
+import {
+  getAllMemberships,
+  getMemberMembershipHistory,
+} from "@/components/features/admin/memberships/membershipService";
 import RenewMembershipModal from "@/components/features/admin/memberships/RenewMembershipModal";
+
+import MembershipHistoryModal from "@/components/features/admin/memberships/MembershipHistoryModal";
 
 // Check membership status using end date
 function getMembershipStatus(membership) {
@@ -34,6 +39,32 @@ function MembershipList() {
   const [error, setError] = useState("");
   const [filter, setFilter] = useState("all");
   const [selectedMembership, setSelectedMembership] = useState(null);
+  const [selectedMemberHistory, setSelectedMemberHistory] = useState(null);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyError, setHistoryError] = useState("");
+
+  async function handleViewHistory(membership) {
+    try {
+      setHistoryLoading(true);
+      setHistoryError("");
+      setSelectedMemberHistory(null);
+
+      const history = await getMemberMembershipHistory(membership.userId);
+
+      setSelectedMemberHistory({
+        memberName: membership.memberName,
+        memberEmail: membership.memberEmail,
+        records: history,
+      });
+
+    } catch (error) {
+      console.error("Failed to load membership history:", error);
+      setHistoryError(error.message || "Unable to load membership history.");
+
+    } finally {
+      setHistoryLoading(false);
+    }
+  }
 
   // Load memberships
   async function refreshMemberships() {
@@ -43,10 +74,9 @@ function MembershipList() {
       const data = await getAllMemberships();
 
       setMemberships(data);
-
     } catch (error) {
       console.error("Failed to refresh memberships:", error);
-      setError(error.message || "Unable to refresh memberships.")
+      setError(error.message || "Unable to refresh memberships.");
     }
   }
 
@@ -55,7 +85,6 @@ function MembershipList() {
       try {
         setIsLoading(true);
         await refreshMemberships();
-
       } finally {
         setIsLoading(false);
       }
@@ -78,7 +107,7 @@ function MembershipList() {
   if (error) {
     return <p className="p-4 text-red-600">{error}</p>;
   }
-  
+
   return (
     <div>
       {/* Membership Filter Buttons */}
@@ -181,14 +210,25 @@ function MembershipList() {
                     </td>
 
                     <td className="p-4">
-                      {status === "expired" && (
+                      <div className="flex flex-wrap gap-2">
+                        {/* View Membership History */}
                         <button
-                          onClick={() => setSelectedMembership(membership)}
-                          className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
+                          onClick={() => handleViewHistory(membership)}
+                          className="rounded-lg bg-gray-800 px-4 py-2 text-sm font-medium text-white hover:bg-gray-700"
                         >
-                          Renew
+                          View History
                         </button>
-                      )}
+
+                        {/* Renew Expired Membership */}
+                        {status === "expired" && (
+                          <button
+                            onClick={() => setSelectedMembership(membership)}
+                            className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
+                          >
+                            Renew
+                          </button>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 );
@@ -204,6 +244,19 @@ function MembershipList() {
           membership={selectedMembership}
           onClose={() => setSelectedMembership(null)}
           onRenewed={refreshMemberships}
+        />
+      )}
+
+      {(selectedMemberHistory || historyLoading || historyError) && (
+        <MembershipHistoryModal
+          member={selectedMemberHistory}
+          history={selectedMemberHistory?.records || []}
+          isLoading={historyLoading}
+          error={historyError}
+          onClose={() => {
+            setSelectedMemberHistory(null);
+            setHistoryError("");
+          }}
         />
       )}
     </div>
