@@ -89,103 +89,109 @@ export async function assignMembership(membershipData) {
 
 // Renew an expired membership
 export async function renewMembership(membershipId, newPlan) {
-    // Get the existing membership
-    const membershipRef = doc(db, "memberships", membershipId);
+  // Get the existing membership
+  const membershipRef = doc(db, "memberships", membershipId);
 
-    // Get existing membership data
-    const membershipSnapshot = await getDoc(membershipRef);
+  // Get existing membership data
+  const membershipSnapshot = await getDoc(membershipRef);
 
-    // Check whether membership exists
-    if (!membershipSnapshot.exists()) {
-        throw new Error("Membership not found.");
-    }
+  // Check whether membership exists
+  if (!membershipSnapshot.exists()) {
+    throw new Error("Membership not found.");
+  }
 
-    // Get membership details
-    const oldMembership = membershipSnapshot.data();
+  // Get membership details
+  const oldMembership = membershipSnapshot.data();
 
-    // Validate selected plan
-    if (
-        !newPlan?.id ||
-        !newPlan?.name ||
-        !Number.isFinite(Number(newPlan.durationDays)) ||
-        Number(newPlan.durationDays) <= 0 ||
-        !Number.isFinite(Number(newPlan.price)) ||
-        newPlan.isActive !== true
-    ) {
-        throw new Error("Please select a valid active membership plan.");
-    }
+  // Validate selected plan
+  if (
+    !newPlan?.id ||
+    !newPlan?.name ||
+    !Number.isFinite(Number(newPlan.durationDays)) ||
+    Number(newPlan.durationDays) <= 0 ||
+    !Number.isFinite(Number(newPlan.price)) ||
+    newPlan.isActive !== true
+  ) {
+    throw new Error("Please select a valid active membership plan.");
+  }
 
-    // Check whether membership is expired
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
+  // Check whether membership is expired
+  if (!oldMembership.endDate?.toDate) {
+    throw new Error("Invalid membership end date.");
+  }
 
-    const oldEndDate = oldMembership.endDate.toDate();
-    oldEndDate.setHours(0, 0, 0, 0);
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
 
-    if (oldEndDate >= today) {
-        throw new Error(
-            "Only expired memberships can be renewed."
-        );
-    }
+  const oldEndDate = oldMembership.endDate.toDate();
+  oldEndDate.setHours(0, 0, 0, 0);
 
-    // Check whether another active membership exists
-    const activeMembershipQuery = query(
-        collection(db, "memberships"),
-        where("userId", "==", oldMembership.userId),
-        where("status", "==", "active")
-    );
+  if (oldEndDate >= today) {
+    throw new Error("Only expired memberships can be renewed.");
+  }
 
-    const activeSnapshot = await getDocs(activeMembershipQuery);
+  // Check whether another active membership exists
+  const activeMembershipQuery = query(
+    collection(db, "memberships"),
+    where("userId", "==", oldMembership.userId),
+    where("status", "==", "active"),
+  );
 
-    const hasAnotherActiveMembership = activeSnapshot.docs.some(
-        (document) => document.id !== membershipId
-    );
+  const activeSnapshot = await getDocs(activeMembershipQuery);
 
-    if (hasAnotherActiveMembership) {
-        throw new Error(
-            "This member already has another active membership."
-        );
-    }
+  const hasAnotherActiveMembership = activeSnapshot.docs.some(
+    (document) => document.id !== membershipId,
+  );
 
-    // Calculate new membership start date
-    const startDate = new Date(oldMembership.endDate.toDate());
+  if (hasAnotherActiveMembership) {
+    throw new Error("This member already has another active membership.");
+  }
 
-    startDate.setDate(startDate.getDate() + 1);
+  // Calculate new membership start date
+  const startDate = new Date();
 
-    // Calculate new membership end date
-    const endDate = new Date(startDate);
+  startDate.setHours(0, 0, 0, 0);
 
-    endDate.setDate(
-        endDate.getDate() + Number(newPlan.durationDays)
-    );
+  // Calculate new membership end date
+  const endDate = new Date(startDate);
 
-    // Create a new membership document reference
-    const newMembershipRef = doc(collection(db, "memberships"));
+  endDate.setDate(endDate.getDate() + Number(newPlan.durationDays));
 
-    // Create a batch
-    const batch = writeBatch(db);
+  // Create a new membership document reference
+  const newMembershipRef = doc(collection(db, "memberships"));
 
-    // Update old membership status
-    batch.update(membershipRef, {
-        status: "expired",
-    });
+  // Create a batch
+  const batch = writeBatch(db);
 
-    // Create new membership
-    batch.set(newMembershipRef, {
-        userId: oldMembership.userId,
-        planId: newPlan.id,
-        planName: newPlan.name,
-        price: Number(newPlan.price),
+  // Update old membership status
+  batch.update(membershipRef, {
+    status: "expired",
+  });
 
-        startDate: Timestamp.fromDate(startDate),
-        endDate: Timestamp.fromDate(endDate),
+  // Create new membership
+  batch.set(newMembershipRef, {
+    userId: oldMembership.userId,
+    planId: newPlan.id,
+    planName: newPlan.name,
+    price: Number(newPlan.price),
 
-        status: "active",
-        createdAt: serverTimestamp(),
-    });
+    startDate: Timestamp.fromDate(startDate),
+    endDate: Timestamp.fromDate(endDate),
 
-    // Save all changes together
-    await batch.commit();
+    status: "active",
+
+    renewedFrom: membershipId,
+
+    createdAt: serverTimestamp(),
+  });
+
+  // Save all changes together
+  await batch.commit();
+
+  return {
+    id: newMembershipRef.id,
+    renewedFrom: membershipId,
+  };
 }
 
 // Get all memberships with member details

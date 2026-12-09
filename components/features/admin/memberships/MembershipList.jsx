@@ -3,9 +3,18 @@
 import { useEffect, useState } from "react";
 
 import { getAllMemberships } from "@/components/features/admin/memberships/membershipService";
+import RenewMembershipModal from "@/components/features/admin/memberships/RenewMembershipModal";
 
 // Check membership status using end date
 function getMembershipStatus(membership) {
+  if (membership.status === "expired") {
+    return "expired";
+  }
+
+  if (!membership.endDate?.toDate) {
+    return "expired";
+  }
+
   const today = new Date();
   today.setHours(0, 0, 0, 0);
 
@@ -16,37 +25,37 @@ function getMembershipStatus(membership) {
     return "expired";
   }
 
-  return membership.status;
+  return "active";
 }
+
 function MembershipList() {
   const [memberships, setMemberships] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState("");
   const [filter, setFilter] = useState("all");
+  const [selectedMembership, setSelectedMembership] = useState(null);
 
-  // Filter memberships based on selected status
-  const filteredMemberships = memberships.filter((membership) => {
-    const status = getMembershipStatus(membership);
+  // Load memberships
+  async function refreshMemberships() {
+    try {
+      setError("");
 
-    if (filter === "all") {
-      return true;
+      const data = await getAllMemberships();
+
+      setMemberships(data);
+
+    } catch (error) {
+      console.error("Failed to refresh memberships:", error);
+      setError(error.message || "Unable to refresh memberships.")
     }
-
-    return status === filter;
-  });
+  }
 
   useEffect(() => {
     async function loadMemberships() {
       try {
         setIsLoading(true);
-        setError("");
+        await refreshMemberships();
 
-        const data = await getAllMemberships();
-
-        setMemberships(data);
-      } catch (error) {
-        console.error("Failed to load memberships:", error);
-        setError(error.message || "Unable to load memberships.");
       } finally {
         setIsLoading(false);
       }
@@ -55,6 +64,13 @@ function MembershipList() {
     loadMemberships();
   }, []);
 
+  // Filter memberships
+  const filteredMemberships = memberships.filter((membership) => {
+    const status = getMembershipStatus(membership);
+
+    return filter === "all" || status === filter;
+  });
+
   if (isLoading) {
     return <p className="p-4 text-gray-600">Loading memberships...</p>;
   }
@@ -62,7 +78,7 @@ function MembershipList() {
   if (error) {
     return <p className="p-4 text-red-600">{error}</p>;
   }
-
+  
   return (
     <div>
       {/* Membership Filter Buttons */}
@@ -112,13 +128,14 @@ function MembershipList() {
               <th className="p-4">Start Date</th>
               <th className="p-4">End Date</th>
               <th className="p-4">Status</th>
+              <th className="p-4">Action</th>
             </tr>
           </thead>
 
           <tbody>
             {filteredMemberships.length === 0 ? (
               <tr>
-                <td colSpan="6" className="p-6 text-center text-gray-500">
+                <td colSpan="7" className="p-6 text-center text-gray-500">
                   No memberships found.
                 </td>
               </tr>
@@ -162,6 +179,17 @@ function MembershipList() {
                         {status}
                       </span>
                     </td>
+
+                    <td className="p-4">
+                      {status === "expired" && (
+                        <button
+                          onClick={() => setSelectedMembership(membership)}
+                          className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
+                        >
+                          Renew
+                        </button>
+                      )}
+                    </td>
                   </tr>
                 );
               })
@@ -169,6 +197,15 @@ function MembershipList() {
           </tbody>
         </table>
       </div>
+
+      {/* Renew Membership Modal */}
+      {selectedMembership && (
+        <RenewMembershipModal
+          membership={selectedMembership}
+          onClose={() => setSelectedMembership(null)}
+          onRenewed={refreshMemberships}
+        />
+      )}
     </div>
   );
 }
